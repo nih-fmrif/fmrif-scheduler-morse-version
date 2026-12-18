@@ -594,6 +594,7 @@ show_scope_running_guidance() {
 }
 
 START_NO_APP=0
+WAIT_FOR_SERVICES=0
 RESUME_STACK=0
 CHECK_ONLY=0
 RESET_STACK=0
@@ -607,6 +608,7 @@ show_help() {
 Usage:
   ./setup-dotenv.sh --profile compose   # generate compose-oriented local defaults
   ./run-compose.sh --no-app            # recommended local dev: postgres + mailpit services only
+  ./run-compose.sh --no-app --wait     # detach when services are ready (CI)
   ./run-compose.sh --no-app --resume   # reuse existing postgres/mailpit data
   ./run-compose.sh --no-app --reset    # replace stack and wipe volumes
   ./run-compose.sh --clear             # clear the active scope stack and metadata
@@ -1219,6 +1221,9 @@ for arg in "$@"; do
     --no-app)
       START_NO_APP=1
       ;;
+    --wait)
+      WAIT_FOR_SERVICES=1
+      ;;
     --resume)
       RESUME_STACK=1
       ;;
@@ -1249,6 +1254,11 @@ for arg in "$@"; do
       ;;
   esac
 done
+
+if (( WAIT_FOR_SERVICES && ! START_NO_APP )); then
+  echo "ERROR: --wait requires --no-app." >&2
+  exit 1
+fi
 
 if (( CHECK_ONLY )); then
   if (( START_NO_APP )) || (( RESUME_STACK )) || (( RESET_STACK )) || (( CLEAR_SCOPE )) || (( LIST_ALL_SCOPES )) || (( CLEAR_STALE_SCOPES )) || (( CLEAR_ALL_SCOPES )); then
@@ -1406,8 +1416,12 @@ else
 fi
 
 if (( START_NO_APP )); then
+  wait_args=()
+  if (( WAIT_FOR_SERVICES )); then
+    wait_args=(--wait --wait-timeout 180)
+  fi
   echo "No-app mode: starting postgres + Mailpit services only."
-  docker compose --project-name "$COMPOSE_PROJECT_NAME" --env-file "$COMPOSE_ENV_FILE" up --build postgres mailpit_app mailpit_unit mailpit_routes mailpit_integration
+  docker compose --project-name "$COMPOSE_PROJECT_NAME" --env-file "$COMPOSE_ENV_FILE" up --build "${wait_args[@]}" postgres mailpit_app mailpit_unit mailpit_routes mailpit_integration
 else
   docker compose --project-name "$COMPOSE_PROJECT_NAME" --env-file "$COMPOSE_ENV_FILE" up --build
 fi

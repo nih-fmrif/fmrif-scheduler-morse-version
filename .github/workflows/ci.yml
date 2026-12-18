@@ -33,7 +33,7 @@ jobs:
             echo "AUTH_TEST__ENABLED=true"
             echo "AUTH_TEST__SHARED_SECRET=ci-shared-secret"
           } >> .env
-          bash run-compose.sh --no-app
+          bash run-compose.sh --no-app --wait
 
       - name: Run Python unit tests
         run: pixi run test-unit

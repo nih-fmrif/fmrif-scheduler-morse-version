@@ -6470,7 +6470,11 @@ function wire_cell_editors() {
         onDismiss: (_payload, meta = {}) => {
           // Reopen the draft only after the results are dismissed, so the
           // inspector cannot cover the result dialog or take its focus.
-          if (closeInspectorOnSuccess && meta.failedIds?.length && activeEntry) {
+          if (
+            closeInspectorOnSuccess &&
+            meta.failedIds?.length &&
+            activeEntry
+          ) {
             showInspectorForEntry(activeEntry);
           }
         },

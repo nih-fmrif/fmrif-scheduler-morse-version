@@ -1,75 +1,45 @@
 import { expect, test } from '../support/auth-fixture';
 import { openSeededDeviceGrid } from '../utils/device-grid';
-import { isMockMode } from '../utils/device-ui-interactions';
+import {
+  addDays,
+  isMockMode,
+  START_INPUT_SELECTOR,
+  visibleDayColumnWidth,
+  waitForAllRowsReady,
+} from '../utils/device-schedule-lateral';
 
 test.describe('Schedule UI interactions', () => {
   test.skip(!isMockMode, 'Schedule editor interactions require mock fixtures.');
   test.setTimeout(90000);
 
-  test('keeps lateral wheel navigation in-place without URL/history mutation', async ({ page }) => {
-    const { path } = await openSeededDeviceGrid(page);
-    expect(path).toMatch(/^\/device\/[^/?#]+(?:\?.*)?$/);
-
+  test('wheel navigation changes dates without adding history entries', async ({ page }) => {
+    await openSeededDeviceGrid(page);
+    await waitForAllRowsReady(page);
     const container = page.locator('.editor #scroll-container');
-    await expect(container).toBeVisible();
+    const start = page.locator(START_INPUT_SELECTOR);
+    const originalDate = await start.inputValue();
+    const originalUrl = new URL(page.url());
+    const historyLength = await page.evaluate(() => window.history.length);
 
-    await container.evaluate((node) => {
-      node.scrollLeft = 0;
-    });
+    for (const direction of [1, -1]) {
+      // The editor translates wheel deltas at half speed before snapping to a day.
+      const width = await visibleDayColumnWidth(page);
+      expect(width).toBeGreaterThan(0);
+      const prevented = await container.evaluate((node, deltaX) => {
+        const event = new WheelEvent('wheel', { deltaX, bubbles: true, cancelable: true });
+        node.dispatchEvent(event);
+        return event.defaultPrevented;
+      }, direction * 2 * width);
+      expect(prevented).toBe(true);
 
-    const urlBefore = new URL(page.url());
-    const daysBefore = urlBefore.searchParams.get('days') ?? '7';
-    const historyBefore = await page.evaluate(() => window.history.length);
-
-    const eventResult = await container.evaluate((node) => {
-      const result = {
-        defaultPreventedRight: false,
-        defaultPreventedLeft: false,
-        movedRight: 0,
-        movedLeft: 0,
-        canScrollHorizontally: node.scrollWidth > node.clientWidth + 1,
-      };
-
-      node.scrollLeft = 0;
-      const beforeRight = node.scrollLeft;
-      const wheelRight = new WheelEvent('wheel', {
-        deltaX: 220,
-        bubbles: true,
-        cancelable: true,
-      });
-      node.dispatchEvent(wheelRight);
-      result.defaultPreventedRight = wheelRight.defaultPrevented;
-      result.movedRight = node.scrollLeft - beforeRight;
-
-      const maxScroll = Math.max(0, node.scrollWidth - node.clientWidth);
-      node.scrollLeft = maxScroll;
-      const beforeLeft = node.scrollLeft;
-      const wheelLeft = new WheelEvent('wheel', {
-        deltaX: -220,
-        bubbles: true,
-        cancelable: true,
-      });
-      node.dispatchEvent(wheelLeft);
-      result.defaultPreventedLeft = wheelLeft.defaultPrevented;
-      result.movedLeft = beforeLeft - node.scrollLeft;
-
-      return result;
-    });
-    await page.waitForTimeout(900);
-
-    const urlAfter = new URL(page.url());
-    expect(urlAfter.searchParams.get('start')).toBe(urlBefore.searchParams.get('start'));
-    expect(urlAfter.searchParams.get('days') ?? '7').toBe(daysBefore);
-    const historyAfter = await page.evaluate(() => window.history.length);
-    expect(historyAfter).toBe(historyBefore);
-    expect(eventResult.defaultPreventedRight).toBe(true);
-    expect(eventResult.defaultPreventedLeft).toBe(true);
-    if (eventResult.canScrollHorizontally) {
-      expect(eventResult.movedRight).toBeGreaterThan(0);
-      expect(eventResult.movedLeft).toBeGreaterThan(0);
-    } else {
-      expect(eventResult.movedRight).toBe(0);
-      expect(eventResult.movedLeft).toBe(0);
+      const expected = direction === 1 ? addDays(originalDate, 1) : originalDate;
+      await expect(start).toHaveValue(expected);
+      await waitForAllRowsReady(page);
+      const url = new URL(page.url());
+      expect(url.pathname).toBe(originalUrl.pathname);
+      expect(url.searchParams.get('start')).toBe(expected);
+      expect(url.searchParams.get('days') ?? '7').toBe(originalUrl.searchParams.get('days') ?? '7');
+      expect(await page.evaluate(() => window.history.length)).toBe(historyLength);
     }
   });
 
