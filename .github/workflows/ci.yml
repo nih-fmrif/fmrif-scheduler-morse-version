@@ -43,7 +43,9 @@ jobs:
         run: pixi run test-routes-xdist
 
       - name: Export coverage XML
-        run: pixi run -e dev python -m coverage xml -o coverage.xml
+        run: |
+          pixi run -e dev python -m coverage combine .coverage-runs
+          pixi run -e dev python -m coverage xml -o coverage.xml
 
       - name: Install Node.js dependencies
         run: pixi run install-js
