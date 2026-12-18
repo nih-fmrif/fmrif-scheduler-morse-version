@@ -12,16 +12,17 @@ test.describe('Schedule UI interactions', () => {
   test.skip(!isMockMode, 'Schedule editor interactions require mock fixtures.');
   test.setTimeout(90000);
 
-  test('wheel navigation changes dates without adding history entries', async ({ page }) => {
-    await openSeededDeviceGrid(page);
-    await waitForAllRowsReady(page);
-    const container = page.locator('.editor #scroll-container');
-    const start = page.locator(START_INPUT_SELECTOR);
-    const originalDate = await start.inputValue();
-    const originalUrl = new URL(page.url());
-    const historyLength = await page.evaluate(() => window.history.length);
+  for (const direction of [1, -1]) {
+    const label = direction === 1 ? 'forward' : 'backward';
+    test(`wheel navigation moves ${label} without adding history entries`, async ({ page }) => {
+      await openSeededDeviceGrid(page);
+      await waitForAllRowsReady(page);
+      const container = page.locator('.editor #scroll-container');
+      const start = page.locator(START_INPUT_SELECTOR);
+      const originalDate = await start.inputValue();
+      const originalUrl = new URL(page.url());
+      const historyLength = await page.evaluate(() => window.history.length);
 
-    for (const direction of [1, -1]) {
       // The editor translates wheel deltas at half speed before snapping to a day.
       const width = await visibleDayColumnWidth(page);
       expect(width).toBeGreaterThan(0);
@@ -32,7 +33,7 @@ test.describe('Schedule UI interactions', () => {
       }, direction * 2 * width);
       expect(prevented).toBe(true);
 
-      const expected = direction === 1 ? addDays(originalDate, 1) : originalDate;
+      const expected = addDays(originalDate, direction);
       await expect(start).toHaveValue(expected);
       await waitForAllRowsReady(page);
       const url = new URL(page.url());
@@ -40,8 +41,8 @@ test.describe('Schedule UI interactions', () => {
       expect(url.searchParams.get('start')).toBe(expected);
       expect(url.searchParams.get('days') ?? '7').toBe(originalUrl.searchParams.get('days') ?? '7');
       expect(await page.evaluate(() => window.history.length)).toBe(historyLength);
-    }
-  });
+    });
+  }
 
   test('should scroll laterally via edge arrow buttons', async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 720 });
